@@ -23,7 +23,8 @@ fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search by title, author or genre"
+    placeholder: String = "Search by title, author or genre",
+    onSearch: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
     OutlinedTextField(
@@ -42,6 +43,9 @@ fun SearchField(
             }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
+        keyboardActions = KeyboardActions(onSearch = {
+            focusManager.clearFocus()
+            onSearch()
+        })
     )
 }

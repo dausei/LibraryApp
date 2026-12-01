@@ -6,7 +6,8 @@ Navigation Compose, **MVVM** and **Room**.
 Browse and search the catalog, add, edit and delete books, magazines and DVDs, register members, lend
 items and take them back. On top of that the app runs a real **loan desk**: due dates, renewals, a
 reservation queue, late fines and loan history. Everything is stored in a local database and survives
-restarting the app.
+restarting the app. Books can also be **searched online** (Open Library REST API through Retrofit) and
+added to the catalog.
 
 ## Features
 
@@ -18,6 +19,7 @@ restarting the app.
 - **Delete with confirmation** - items and members are removed only after a confirmation dialog.
   An item on loan and a member with open loans cannot be deleted.
 - **Members** - register, rename, delete; see loan limit usage, borrowed items and fines; pay fines.
+- **Search online (REST API)** - find books in Open Library and add them to the catalog. See "Online search".
 - **Loans (additional feature)** - see below.
 - **Stats** - totals, longest book, items by type, oldest items, genres, plus lending statistics.
 - Empty states, loading states, Snackbar feedback for every action, light and dark theme, landscape.
@@ -55,6 +57,78 @@ The **Loans** tab has three lists: **Active** (due date, overdue status, renew, 
 The sample data is created relative to the first launch, so the demo always contains an overdue loan,
 a reservation queue and a fine.
 
+## Online search (REST API with Retrofit)
+
+The **Find books online** button on the Catalog screen opens a search of the public
+[Open Library](https://openlibrary.org/dev/docs/api/search) catalog (no API key needed).
+
+```
+GET https://openlibrary.org/search.json?q=hobbit&limit=20&fields=key,title,author_name,first_publish_year,number_of_pages_median,subject
+```
+
+What the screen does:
+
+- Search starts when the user presses Search on the keyboard. A newer search cancels the running one,
+  so a slow old answer can never overwrite a fresh one.
+- Results are shown in a `LazyColumn` (stable key = the book id from the API) with the total count.
+- **Add to catalog** opens the same create form as before, **pre-filled** with the data from the server.
+  The user completes what the server did not know (for example the page count) and the usual validation
+  runs. Saving puts the book into Room.
+- Books that are already in the catalog are marked **In your catalog**. The state merges two flows: the
+  network result and the database (`combine`).
+
+### Loading, success and error states
+
+The request is described by one `sealed interface SearchState`, and the screen has one branch for each:
+
+| State | When | What the user sees |
+|---|---|---|
+| `Idle` | nothing searched yet | hint |
+| `Loading` | request in flight | progress indicator |
+| `Success` | books received | list + "Showing 20 of 708 results" |
+| `Empty` | the server found nothing | "Nothing found" |
+| `Error` | the request failed | reason + **Try again** button |
+
+Errors are never thrown to the UI. The repository catches them and returns a `SearchError`:
+
+| Problem | Exception | Message |
+|---|---|---|
+| No network | `IOException` (e.g. `UnknownHostException`) | No internet connection |
+| Slow server | `SocketTimeoutException` (10 s connect, 15 s read) | The server took too long |
+| Server error | `retrofit2.HttpException` | The server returned an error (503) |
+| Unreadable JSON | `SerializationException` | The server sent data the app cannot read |
+| Anything else | `Exception` | Something went wrong |
+
+A cancelled search (`CancellationException`) is passed on, not treated as an error.
+
+### Layers
+
+```
+DiscoverScreen          draws Idle / Loading / Success / Empty / Error      (no network code)
+      | state ^ events
+DiscoverViewModel       SearchState, search job in viewModelScope, retry
+      |
+BookSearchRepository    interface (a fake is used in tests)
+      |
+OpenLibraryRepository   calls Retrofit, maps DTO -> OnlineBook, turns exceptions into SearchError
+      |
+OpenLibraryApi          Retrofit interface: @GET("search.json") suspend fun search(...)
+      |  OkHttp + kotlinx.serialization
+Open Library server
+```
+
+Retrofit is never called from the UI. The response is described by `@Serializable` data classes
+(`SearchResponse`, `BookDoc`); almost every field is nullable because the server may omit it, and
+`ignoreUnknownKeys` makes new server fields harmless. The `INTERNET` permission is declared in the manifest.
+
+| Screen: loading | Screen: results | Add: pre-filled form |
+|:---:|:---:|:---:|
+| <img src="screenshots/28-online-loading.png" width="240"> | <img src="screenshots/29-online-results.png" width="240"> | <img src="screenshots/30-online-add-prefilled.png" width="240"> |
+
+| Added: "In your catalog" | Error: no internet |
+|:---:|:---:|
+| <img src="screenshots/31-online-in-catalog.png" width="240"> | <img src="screenshots/32-online-error.png" width="240"> |
+
 ## Screenshots
 
 Additional feature:
@@ -80,6 +154,7 @@ Form validation:
 | Navigation | Navigation Compose 2.10.2 |
 | Architecture | MVVM: `ViewModel`, `StateFlow`, `collectAsStateWithLifecycle` |
 | Storage | Room 2.8.5 (KSP 2.3.14), `Flow` queries, transactions |
+| Networking | Retrofit 3.0.0, OkHttp 5.5.1, kotlinx.serialization 1.13.0 |
 | Async | Kotlin coroutines (`viewModelScope`, `suspend` DAO methods) |
 | Build | Android Gradle Plugin 9.4.1, Gradle 9.7.1 (wrapper), version catalog |
 | SDK | minSdk 26, targetSdk / compileSdk 37 |
@@ -98,6 +173,7 @@ Repository    LibraryRepository (interface) <- RoomLibraryRepository
  |                                           ^
  v                                           |
 Data source   Room: LibraryDatabase, DAOs, entities  ->  SQLite file
+              Retrofit: OpenLibraryApi  ->  Open Library server   (see "Online search")
 ```
 
 - **Unidirectional data flow.** A screen receives an immutable UI state and lambdas. It never changes
@@ -124,6 +200,7 @@ Data source   Room: LibraryDatabase, DAOs, entities  ->  SQLite file
             |
             +-- tap a card --> Item details  (item/{itemId}) --Edit--> Item form (item_form/{itemId})
             +-- "Add item" -------------------------------------------> Item form (item_form/-1)
+            +-- "Find books online" --> Search online (discover) --Add--> Item form, pre-filled
 ```
 
 ## Database
@@ -168,7 +245,7 @@ If you build only from the terminal, create `local.properties` with `sdk.dir=/pa
 ### Tests
 
 ```bash
-./gradlew testDebugUnitTest          # 47 JVM tests: rules, snapshot, validation, ViewModels
+./gradlew testDebugUnitTest          # 69 JVM tests: rules, snapshot, validation, ViewModels, JSON, network errors
 ./gradlew connectedDebugAndroidTest  # 12 tests of the repository on a real in-memory Room database
 ```
 
@@ -180,13 +257,15 @@ the reservation queue, expired holds, renewals and the deletion rules.
 ```
 app/src/main/java/kz/kbtu/library/
 ├── MainActivity.kt, LibraryApplication.kt      entry point, AppContainer (database + repository)
-├── model/                                      domain: items, Loan, Reservation, results, LoanPolicy, LibrarySnapshot
+├── model/                                      domain: items, Loan, Reservation, results, LoanPolicy, LibrarySnapshot, OnlineBook
 ├── data/
 │   ├── local/                                  Room: entities, DAOs, LibraryDatabase, SeedData
-│   └── repository/                             LibraryRepository, RoomLibraryRepository, mappers
+│   ├── remote/                                 Retrofit: OpenLibraryApi + JSON data classes
+│   └── repository/                             LibraryRepository, RoomLibraryRepository, mappers,
+│                                               BookSearchRepository, OpenLibraryRepository
 └── ui/
     ├── viewmodel/                              one ViewModel + UI state per screen, LoanActions, factory
-    ├── screens/                                Catalog, ItemDetail, ItemForm, Members, Loans, Stats
+    ├── screens/                                Catalog, ItemDetail, ItemForm, Members, Loans, Stats, Discover
     ├── components/, dialogs/                   reusable composables
     ├── navigation/                             routes and NavHost
     ├── theme/, util/, Messenger.kt, LibraryApp.kt

@@ -30,7 +30,11 @@ class ItemFormViewModel(
     private val editedId: Int? = savedStateHandle.get<Int>(Screen.ItemForm.ARG_ITEM_ID)
         ?.takeIf { it != Screen.ItemForm.NEW }
 
-    private val _state = MutableStateFlow(ItemFormState(itemId = editedId, isLoading = editedId != null))
+    // A new item may come pre-filled with a book found online; editing starts empty until loaded
+    private val _state = MutableStateFlow(
+        if (editedId != null) ItemFormState(itemId = editedId, isLoading = true)
+        else savedStateHandle.prefilledForm() ?: ItemFormState()
+    )
     val uiState: StateFlow<ItemFormState> = _state.asStateFlow()
 
     // Tells the screen to close after saving
@@ -90,6 +94,17 @@ class ItemFormViewModel(
         issue = (this as? Magazine)?.issueNumber?.toString().orEmpty(),
         minutes = (this as? Dvd)?.minutesLong?.toString().orEmpty()
     )
+
+    private fun SavedStateHandle.prefilledForm(): ItemFormState? {
+        val title = get<String>(Screen.ItemForm.ARG_TITLE) ?: return null
+        return ItemFormState(
+            title = title.take(MAX_TEXT),
+            author = get<String>(Screen.ItemForm.ARG_AUTHOR).orEmpty().take(MAX_TEXT),
+            year = get<String>(Screen.ItemForm.ARG_YEAR).orEmpty().digits(4),
+            pages = get<String>(Screen.ItemForm.ARG_PAGES).orEmpty().digits(4),
+            genre = get<String>(Screen.ItemForm.ARG_GENRE).orEmpty().take(MAX_TEXT)
+        )
+    }
 
     private companion object {
         const val MAX_TEXT = 80

@@ -150,6 +150,52 @@ class ItemFormViewModelTest {
     }
 
     @Test
+    fun `a new item can come pre-filled from an online book`() {
+        val vm = ItemFormViewModel(
+            repository, messenger,
+            SavedStateHandle(
+                mapOf(
+                    Screen.ItemForm.ARG_ITEM_ID to Screen.ItemForm.NEW,
+                    Screen.ItemForm.ARG_TITLE to "Dune",
+                    Screen.ItemForm.ARG_AUTHOR to "Frank Herbert",
+                    Screen.ItemForm.ARG_YEAR to "1965",
+                    Screen.ItemForm.ARG_PAGES to "604"
+                )
+            )
+        )
+
+        val state = vm.uiState.value
+        assertFalse(state.isEditing)
+        assertEquals("Dune", state.title)
+        assertEquals("Frank Herbert", state.author)
+        assertEquals("1965", state.year)
+        assertEquals("604", state.pages)
+        assertFalse(state.showErrors)
+
+        vm.save() // everything required is there, genre falls back to "General"
+        assertEquals(listOf("addItem:Dune"), repository.calls)
+    }
+
+    @Test
+    fun `a pre-filled form still reports what the server did not know`() {
+        val vm = ItemFormViewModel(
+            repository, messenger,
+            SavedStateHandle(
+                mapOf(
+                    Screen.ItemForm.ARG_ITEM_ID to Screen.ItemForm.NEW,
+                    Screen.ItemForm.ARG_TITLE to "Dune",
+                    Screen.ItemForm.ARG_AUTHOR to "Frank Herbert"
+                )
+            )
+        )
+
+        vm.save() // no year and no pages
+
+        assertTrue(vm.uiState.value.showErrors)
+        assertTrue(repository.calls.isEmpty())
+    }
+
+    @Test
     fun `editing an item that does not exist reports it`() {
         val vm = editForm(404)
 
@@ -308,6 +354,6 @@ class LoansViewModelTest {
 }
 
 // Keeps a StateFlow produced with stateIn(WhileSubscribed) active for the duration of a test
-private fun TestScope.collectIn(flow: Flow<*>) {
+internal fun TestScope.collectIn(flow: Flow<*>) {
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect { } }
 }

@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose) // Compose compiler plugin: turns @Composable functions into UI code
     alias(libs.plugins.ksp) // Runs the Room annotation processor
+    alias(libs.plugins.kotlin.serialization) // Generates the JSON parsers for @Serializable classes
 }
 
 android {
@@ -58,6 +59,12 @@ dependencies {
     // Local JVM unit tests (app/src/test)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    // REST API: Retrofit describes the requests, OkHttp sends them, kotlinx.serialization reads the JSON
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
 
     // Instrumented tests (app/src/androidTest): run on a device or emulator, use a real in-memory Room database
     androidTestImplementation(libs.androidx.test.ext.junit)

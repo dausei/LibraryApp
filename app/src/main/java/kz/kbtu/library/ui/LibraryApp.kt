@@ -50,6 +50,7 @@ private fun titleFor(route: String?, arguments: Bundle?): String = when (route) 
     Screen.Loans.route -> "Loans"
     Screen.Stats.route -> "Statistics"
     Screen.ItemDetail.route -> "Item details"
+    Screen.Discover.route -> "Search online"
     Screen.ItemForm.route ->
         if (arguments?.getInt(Screen.ItemForm.ARG_ITEM_ID, Screen.ItemForm.NEW) == Screen.ItemForm.NEW) "Add item"
         else "Edit item"

@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import kz.kbtu.library.ui.screens.CatalogScreen
+import kz.kbtu.library.ui.screens.DiscoverScreen
 import kz.kbtu.library.ui.screens.ItemDetailScreen
 import kz.kbtu.library.ui.screens.ItemFormScreen
 import kz.kbtu.library.ui.screens.LoansScreen
@@ -19,6 +20,7 @@ import kz.kbtu.library.ui.screens.MembersScreen
 import kz.kbtu.library.ui.screens.StatsScreen
 import kz.kbtu.library.ui.viewmodel.AppViewModelProvider
 import kz.kbtu.library.ui.viewmodel.CatalogViewModel
+import kz.kbtu.library.ui.viewmodel.DiscoverViewModel
 import kz.kbtu.library.ui.viewmodel.ItemDetailViewModel
 import kz.kbtu.library.ui.viewmodel.ItemFormViewModel
 import kz.kbtu.library.ui.viewmodel.LoansViewModel
@@ -48,6 +50,7 @@ fun LibraryNavHost(
                 onTypeFilterChange = viewModel::onTypeFilterChange,
                 onOnlyAvailableChange = viewModel::onOnlyAvailableChange,
                 onAddItem = { navController.navigate(Screen.ItemForm.createRoute()) },
+                onSearchOnline = { navController.navigate(Screen.Discover.route) },
                 onBorrow = viewModel::borrow,
                 onReturn = viewModel::returnItem,
                 onItemClick = ::openItem
@@ -116,9 +119,29 @@ fun LibraryNavHost(
             )
         }
 
+        composable(Screen.Discover.route) {
+            val viewModel: DiscoverViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            DiscoverScreen(
+                state = state,
+                onQueryChange = viewModel::onQueryChange,
+                onSearch = viewModel::search,
+                onRetry = viewModel::retry,
+                // The form opens pre-filled; saving it puts the book into the catalog (Room)
+                onAddToCatalog = { book -> navController.navigate(Screen.ItemForm.createRoute(book)) }
+            )
+        }
+
         composable(
             route = Screen.ItemForm.route,
-            arguments = listOf(navArgument(Screen.ItemForm.ARG_ITEM_ID) { type = NavType.IntType })
+            arguments = listOf(navArgument(Screen.ItemForm.ARG_ITEM_ID) { type = NavType.IntType }) +
+                Screen.ItemForm.optionalArguments.map { name ->
+                    navArgument(name) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                }
         ) {
             val viewModel: ItemFormViewModel = viewModel(factory = AppViewModelProvider.Factory)
             val state by viewModel.uiState.collectAsStateWithLifecycle()

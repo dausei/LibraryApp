@@ -17,6 +17,7 @@ object AppViewModelProvider {
         initializer { MembersViewModel(container().repository, container().messenger) }
         initializer { LoansViewModel(container().repository, container().messenger) }
         initializer { StatsViewModel(container().repository) }
+        initializer { DiscoverViewModel(container().bookSearchRepository, container().repository) }
     }
 }
 
