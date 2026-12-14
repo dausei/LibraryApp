@@ -25,6 +25,7 @@ import kz.kbtu.library.model.Member
 import kz.kbtu.library.ui.components.ConfirmDialog
 import kz.kbtu.library.ui.components.EmptyState
 import kz.kbtu.library.ui.components.MemberCard
+import kz.kbtu.library.ui.components.RefreshBox
 import kz.kbtu.library.ui.components.SectionTitle
 import kz.kbtu.library.ui.dialogs.MemberEditorDialog
 import kz.kbtu.library.ui.viewmodel.MembersUiState
@@ -33,6 +34,7 @@ import kz.kbtu.library.ui.viewmodel.MembersUiState
 @Composable
 fun MembersScreen(
     state: MembersUiState,
+    onRefresh: () -> Unit,
     onAddMember: () -> Unit,
     onRenameMember: (Member) -> Unit,
     onEditorNameChange: (String) -> Unit,
@@ -46,7 +48,8 @@ fun MembersScreen(
     // The member the delete dialog is open for. Survives rotation.
     var deleteMemberId by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    RefreshBox(sync = state.sync, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
@@ -87,6 +90,7 @@ fun MembersScreen(
             text = { Text("Add member") },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
         )
+    }
     }
 
     state.editor?.let { editor ->

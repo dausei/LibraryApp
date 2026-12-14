@@ -7,7 +7,7 @@ import kotlinx.serialization.SerializationException
 import kz.kbtu.library.data.remote.BookDoc
 import kz.kbtu.library.data.remote.OpenLibraryApi
 import kz.kbtu.library.model.OnlineBook
-import kz.kbtu.library.model.SearchError
+import kz.kbtu.library.model.DataError
 import kz.kbtu.library.model.SearchResult
 import retrofit2.HttpException
 
@@ -29,15 +29,15 @@ class OpenLibraryRepository(private val api: OpenLibraryApi) : BookSearchReposit
         } catch (e: CancellationException) {
             throw e // the search was cancelled on purpose (a newer search started), not an error
         } catch (e: SocketTimeoutException) {
-            SearchResult.Failed(SearchError.Timeout)
+            SearchResult.Failed(DataError.Timeout)
         } catch (e: IOException) {
-            SearchResult.Failed(SearchError.NoConnection) // no network, unknown host, connection lost
+            SearchResult.Failed(DataError.NoConnection) // no network, unknown host, connection lost
         } catch (e: HttpException) {
-            SearchResult.Failed(SearchError.Server(e.code()))
+            SearchResult.Failed(DataError.Server(e.code()))
         } catch (e: SerializationException) {
-            SearchResult.Failed(SearchError.InvalidResponse)
+            SearchResult.Failed(DataError.InvalidResponse)
         } catch (e: Exception) {
-            SearchResult.Failed(SearchError.Unknown)
+            SearchResult.Failed(DataError.Unknown)
         }
 }
 

@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kz.kbtu.library.model.LibraryStats
+import kz.kbtu.library.ui.viewmodel.StatsUiState
 import kz.kbtu.library.ui.components.ItemTypeIcon
+import kz.kbtu.library.ui.components.RefreshBox
 import kz.kbtu.library.ui.components.SectionTitle
+import kz.kbtu.library.ui.components.SignInHintCard
 import kz.kbtu.library.ui.components.StatCard
 import kz.kbtu.library.ui.util.formatMoney
 import kz.kbtu.library.ui.util.plural
@@ -31,11 +33,15 @@ import kz.kbtu.library.ui.util.plural
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatsScreen(
-    stats: LibraryStats,
+    state: StatsUiState,
+    onRefresh: () -> Unit,
+    onSignIn: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val stats = state.stats
+    RefreshBox(sync = state.sync, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -68,8 +74,13 @@ fun StatsScreen(
             }
         }
 
-        item { SectionTitle("Lending activity") }
-        item {
+        if (!state.isSignedIn) {
+            item(key = "guest-hint") {
+                SignInHintCard(message = "Lending activity, fines and most borrowed items are for signed-in users.", onSignIn = onSignIn)
+            }
+        }
+        if (state.isSignedIn) item { SectionTitle("Lending activity") }
+        if (state.isSignedIn) item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCard(
                     value = stats.totalLoans.toString(),
@@ -83,7 +94,7 @@ fun StatsScreen(
                 )
             }
         }
-        item {
+        if (state.isSignedIn) item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCard(
                     value = formatMoney(stats.finesOutstanding),
@@ -99,8 +110,8 @@ fun StatsScreen(
             }
         }
 
-        item { SectionTitle("Most borrowed") }
-        item {
+        if (state.isSignedIn) item { SectionTitle("Most borrowed") }
+        if (state.isSignedIn) item {
             StatsSectionCard {
                 if (stats.mostBorrowed.isEmpty()) {
                     Text("No loans yet", style = MaterialTheme.typography.bodyMedium)
@@ -198,6 +209,7 @@ fun StatsScreen(
                 }
             }
         }
+    }
     }
 }
 

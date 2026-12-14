@@ -9,6 +9,9 @@ sealed class Screen(val route: String) {
     data object Members : Screen("members")
     data object Loans : Screen("loans")
     data object Stats : Screen("stats")
+    data object Profile : Screen("profile")
+    data object Login : Screen("login")
+    data object Register : Screen("register")
 
     // This route has an argument, for example item/3
     data object ItemDetail : Screen("item/{itemId}") {

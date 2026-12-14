@@ -58,7 +58,8 @@ fun DiscoverScreen(
         when (val search = state.search) {
             SearchState.Idle -> EmptyState(
                 title = "Search Open Library",
-                message = "Type a title or an author and press Search on the keyboard. Found books can be added to your catalog."
+                message = if (state.isSignedIn) "Type a title or an author and press Search on the keyboard. Found books can be added to your catalog."
+                else "Type a title or an author and press Search on the keyboard. Sign in to add found books to the catalog."
             )
 
             SearchState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -101,6 +102,7 @@ fun DiscoverScreen(
                     OnlineBookCard(
                         book = book,
                         inCatalog = state.isInCatalog(book),
+                        canAdd = state.isSignedIn,
                         onAdd = { onAddToCatalog(book) },
                         modifier = Modifier.animateItem()
                     )

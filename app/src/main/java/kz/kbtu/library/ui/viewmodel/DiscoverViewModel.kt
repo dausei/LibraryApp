@@ -12,10 +12,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kz.kbtu.library.data.repository.BookSearchRepository
 import kz.kbtu.library.data.repository.LibraryRepository
+import kz.kbtu.library.model.AuthState
 import kz.kbtu.library.model.Book
+import kz.kbtu.library.model.DataError
 import kz.kbtu.library.model.OnlineBook
-import kz.kbtu.library.model.SearchError
 import kz.kbtu.library.model.SearchResult
+import kz.kbtu.library.model.isSignedIn
 
 // The four things the search screen can show, besides "nothing searched yet"
 sealed interface SearchState {
@@ -23,13 +25,14 @@ sealed interface SearchState {
     data object Loading : SearchState
     data class Success(val books: List<OnlineBook>, val total: Int) : SearchState
     data object Empty : SearchState
-    data class Error(val error: SearchError) : SearchState
+    data class Error(val error: DataError) : SearchState
 }
 
 data class DiscoverUiState(
     val query: String = "",
     val search: SearchState = SearchState.Idle,
-    val catalogKeys: Set<String> = emptySet() // books we already have, to show "In catalog"
+    val catalogKeys: Set<String> = emptySet(), // books we already have, to show "In catalog"
+    val isSignedIn: Boolean = false            // only signed-in users can add a book to the catalog
 ) {
     fun isInCatalog(book: OnlineBook): Boolean = book.catalogKey in catalogKeys
 }
@@ -37,7 +40,8 @@ data class DiscoverUiState(
 // Online book search. The network comes from BookSearchRepository, the catalog from LibraryRepository.
 class DiscoverViewModel(
     private val searchRepository: BookSearchRepository,
-    libraryRepository: LibraryRepository
+    libraryRepository: LibraryRepository,
+    authState: StateFlow<AuthState>
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -50,9 +54,10 @@ class DiscoverViewModel(
         search,
         libraryRepository.library.map { snapshot ->
             snapshot.items.filterIsInstance<Book>().map { OnlineBook.catalogKey(it.title, it.author) }.toSet()
-        }
-    ) { query, search, catalogKeys ->
-        DiscoverUiState(query, search, catalogKeys)
+        },
+        authState
+    ) { query, search, catalogKeys, auth ->
+        DiscoverUiState(query, search, catalogKeys, auth.isSignedIn)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiscoverUiState())
 
     fun onQueryChange(value: String) { query.value = value }

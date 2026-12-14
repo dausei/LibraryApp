@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kz.kbtu.library.model.isSignedIn
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,18 +39,22 @@ import kz.kbtu.library.R
 import kz.kbtu.library.ui.navigation.LibraryNavHost
 import kz.kbtu.library.ui.navigation.Screen
 
-// Screens shown in the bottom bar
-private enum class TopLevelTab(val screen: Screen, val label: String, @DrawableRes val icon: Int) {
-    CATALOG(Screen.Catalog, "Catalog", R.drawable.ic_library),
-    MEMBERS(Screen.Members, "Members", R.drawable.ic_people),
-    LOANS(Screen.Loans, "Loans", R.drawable.ic_loans),
-    STATS(Screen.Stats, "Stats", R.drawable.ic_stats)
+// Screens shown in the bottom bar. forGuests = also visible without an account.
+private enum class TopLevelTab(val screen: Screen, val label: String, @DrawableRes val icon: Int, val forGuests: Boolean) {
+    CATALOG(Screen.Catalog, "Catalog", R.drawable.ic_library, true),
+    MEMBERS(Screen.Members, "Members", R.drawable.ic_people, false),
+    LOANS(Screen.Loans, "Loans", R.drawable.ic_loans, false),
+    STATS(Screen.Stats, "Stats", R.drawable.ic_stats, true),
+    PROFILE(Screen.Profile, "Account", R.drawable.ic_person, true)
 }
 
 private fun titleFor(route: String?, arguments: Bundle?): String = when (route) {
     Screen.Members.route -> "Members"
     Screen.Loans.route -> "Loans"
     Screen.Stats.route -> "Statistics"
+    Screen.Profile.route -> "Account"
+    Screen.Login.route -> "Sign in"
+    Screen.Register.route -> "Create account"
     Screen.ItemDetail.route -> "Item details"
     Screen.Discover.route -> "Search online"
     Screen.ItemForm.route ->
@@ -60,11 +66,17 @@ private fun titleFor(route: String?, arguments: Bundle?): String = when (route) 
 // Top bar, bottom bar, Snackbar and the navigation host
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryApp() {
+fun LibraryApp(
+    pendingRoute: String? = null,        // a screen to open, asked by a tapped notification
+    onRouteHandled: () -> Unit = {}
+) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     // ViewModels send short messages to the Messenger; they are shown one after another
-    val messenger = (LocalContext.current.applicationContext as LibraryApplication).container.messenger
+    val container = (LocalContext.current.applicationContext as LibraryApplication).container
+    val messenger = container.messenger
+    val authState by container.authRepository.authState.collectAsStateWithLifecycle()
+    val tabs = TopLevelTab.entries.filter { it.forGuests || authState.isSignedIn }
     LaunchedEffect(messenger) {
         // A newer message replaces the one on screen
         messenger.messages.collectLatest { text -> snackbarHostState.showSnackbar(text) }
@@ -76,6 +88,14 @@ fun LibraryApp() {
     val currentRoute = backStackEntry?.destination?.route
     val currentTab = TopLevelTab.entries.find { it.screen.route == currentRoute }
     val isTopLevel = currentTab != null
+
+    // A tapped notification asks for a screen
+    LaunchedEffect(pendingRoute) {
+        if (pendingRoute != null) {
+            navController.navigate(pendingRoute) { launchSingleTop = true }
+            onRouteHandled()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -93,7 +113,7 @@ fun LibraryApp() {
         bottomBar = {
             if (isTopLevel) {
                 NavigationBar {
-                    TopLevelTab.entries.forEach { tab ->
+                    tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = tab == currentTab,
                             onClick = {

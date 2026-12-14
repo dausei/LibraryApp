@@ -12,6 +12,11 @@ private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 fun formatDate(epochMillis: Long): String =
     dateFormat.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
+private val dateTimeFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm")
+
+fun formatDateTime(epochMillis: Long): String =
+    dateTimeFormat.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
+
 fun formatMoney(amount: Int): String = "$amount ₸"
 
 fun plural(count: Int, word: String): String = if (count == 1) "$count $word" else "$count ${word}s"

@@ -35,7 +35,9 @@ import kz.kbtu.library.ui.components.AvailabilityBadge
 import kz.kbtu.library.ui.components.ConfirmDialog
 import kz.kbtu.library.ui.components.EmptyState
 import kz.kbtu.library.ui.components.ItemTypeIcon
+import kz.kbtu.library.ui.components.SaveButton
 import kz.kbtu.library.ui.components.SectionTitle
+import kz.kbtu.library.ui.components.SignInHintCard
 import kz.kbtu.library.ui.dialogs.MemberPickerDialog
 import kz.kbtu.library.ui.util.dueText
 import kz.kbtu.library.ui.util.formatDate
@@ -47,6 +49,8 @@ private enum class PickerMode { BORROW, RESERVE }
 @Composable
 fun ItemDetailScreen(
     state: ItemDetailUiState,
+    onToggleSaved: () -> Unit,
+    onSignIn: () -> Unit,
     onBorrow: (memberId: Int) -> Unit,
     onReturn: () -> Unit,
     onRenew: (loanId: Int) -> Unit,
@@ -85,7 +89,7 @@ fun ItemDetailScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             ItemTypeIcon(type = item.type, size = 72.dp)
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(text = item.title, style = MaterialTheme.typography.headlineSmall)
                 Text(
                     text = item.details(),
@@ -93,6 +97,7 @@ fun ItemDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            SaveButton(saved = state.saved, onToggle = onToggleSaved)
         }
 
         SectionTitle("Details")
@@ -103,7 +108,17 @@ fun ItemDetailScreen(
         SectionTitle("Availability")
         DetailsCard {
             AvailabilityBadge(state.availability)
-            when (val availability = state.availability) {
+            if (!state.isSignedIn) {
+                // A guest only looks: no names, no lending buttons
+                (state.availability as? Availability.OnLoan)?.let {
+                    Text(
+                        text = "Due ${formatDate(it.loan.dueAt)}" +
+                            if (it.queueSize > 0) " · ${it.queueSize} waiting" else "",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                SignInHintCard(message = "Sign in to borrow, reserve or edit this item.", onSignIn = onSignIn)
+            } else when (val availability = state.availability) {
                 Availability.Available -> {
                     Button(onClick = { pickerMode = PickerMode.BORROW }, modifier = Modifier.fillMaxWidth()) {
                         Text("Borrow")
@@ -152,7 +167,7 @@ fun ItemDetailScreen(
             }
         }
 
-        if (state.queue.isNotEmpty()) {
+        if (state.isSignedIn && state.queue.isNotEmpty()) {
             SectionTitle("Reservation queue")
             DetailsCard {
                 state.queue.forEach { entry ->
@@ -172,7 +187,7 @@ fun ItemDetailScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (state.isSignedIn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Edit, contentDescription = null)
                 Text("Edit", modifier = Modifier.padding(start = 8.dp))

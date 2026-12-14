@@ -12,7 +12,7 @@ import kz.kbtu.library.data.remote.OpenLibraryApi
 import kz.kbtu.library.data.remote.SearchResponse
 import kz.kbtu.library.data.repository.OpenLibraryRepository
 import kz.kbtu.library.data.repository.toOnlineBook
-import kz.kbtu.library.model.SearchError
+import kz.kbtu.library.model.DataError
 import kz.kbtu.library.model.SearchResult
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -99,7 +99,7 @@ class OpenLibraryJsonTest {
             json.decodeFromString<SearchResponse>("""{"numFound": "many"}""")
             fail("expected a SerializationException")
         } catch (e: SerializationException) {
-            // expected: the repository turns it into SearchError.InvalidResponse
+            // expected: the repository turns it into DataError.InvalidResponse
         }
     }
 }
@@ -140,13 +140,13 @@ class OpenLibraryRepositoryTest {
 
     @Test
     fun `no network is NoConnection`() = runTest {
-        assertEquals(SearchError.NoConnection, failure(repository { throw UnknownHostException("openlibrary.org") }.search("x")))
-        assertEquals(SearchError.NoConnection, failure(repository { throw IOException("connection lost") }.search("x")))
+        assertEquals(DataError.NoConnection, failure(repository { throw UnknownHostException("openlibrary.org") }.search("x")))
+        assertEquals(DataError.NoConnection, failure(repository { throw IOException("connection lost") }.search("x")))
     }
 
     @Test
     fun `a slow server is a Timeout, not just an IOException`() = runTest {
-        assertEquals(SearchError.Timeout, failure(repository { throw SocketTimeoutException() }.search("x")))
+        assertEquals(DataError.Timeout, failure(repository { throw SocketTimeoutException() }.search("x")))
     }
 
     @Test
@@ -155,13 +155,13 @@ class OpenLibraryRepositoryTest {
 
         val error = failure(repository { throw HttpException(Response.error<Any>(503, body)) }.search("x"))
 
-        assertEquals(SearchError.Server(503), error)
+        assertEquals(DataError.Server(503), error)
     }
 
     @Test
     fun `unreadable data and unexpected failures are reported too`() = runTest {
-        assertEquals(SearchError.InvalidResponse, failure(repository { throw SerializationException("bad") }.search("x")))
-        assertEquals(SearchError.Unknown, failure(repository { throw IllegalStateException("bug") }.search("x")))
+        assertEquals(DataError.InvalidResponse, failure(repository { throw SerializationException("bad") }.search("x")))
+        assertEquals(DataError.Unknown, failure(repository { throw IllegalStateException("bug") }.search("x")))
     }
 
     @Test

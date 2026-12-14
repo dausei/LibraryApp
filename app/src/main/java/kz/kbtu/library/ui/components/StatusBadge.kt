@@ -76,11 +76,16 @@ fun AvailabilityBadge(availability: Availability, modifier: Modifier = Modifier)
     when (availability) {
         Availability.Available -> StatusBadge("Available", BadgeTone.Available, modifier)
         is Availability.OnLoan -> StatusBadge(
-            text = if (availability.status == LoanStatus.OVERDUE) "Overdue · ${availability.borrower?.name}"
-            else "Borrowed by ${availability.borrower?.name}",
+            // Guests do not get names (borrower is null): "On loan" instead of "Borrowed by null"
+            text = availability.borrower?.name.let { name ->
+                when {
+                    availability.status == LoanStatus.OVERDUE -> if (name != null) "Overdue · $name" else "Overdue"
+                    else -> if (name != null) "Borrowed by $name" else "On loan"
+                }
+            },
             tone = if (availability.status == LoanStatus.OVERDUE) BadgeTone.Danger else BadgeTone.Busy,
             modifier = modifier
         )
-        is Availability.Held -> StatusBadge("Kept for ${availability.member?.name}", BadgeTone.Warning, modifier)
+        is Availability.Held -> StatusBadge(availability.member?.name?.let { "Kept for $it" } ?: "Reserved", BadgeTone.Warning, modifier)
     }
 }

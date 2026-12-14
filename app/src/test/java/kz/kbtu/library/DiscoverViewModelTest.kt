@@ -4,7 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kz.kbtu.library.data.repository.BookSearchRepository
 import kz.kbtu.library.model.OnlineBook
-import kz.kbtu.library.model.SearchError
+import kz.kbtu.library.model.DataError
 import kz.kbtu.library.model.SearchResult
 import kz.kbtu.library.ui.viewmodel.DiscoverViewModel
 import kz.kbtu.library.ui.viewmodel.SearchState
@@ -35,7 +35,7 @@ class DiscoverViewModelTest {
 
     private val search = FakeBookSearchRepository()
     private val library = FakeLibraryRepository()
-    private val viewModel by lazy { DiscoverViewModel(search, library) }
+    private val viewModel by lazy { DiscoverViewModel(search, library, guest()) }
 
     @Test
     fun `nothing is searched until the user asks`() = runTest {
@@ -87,11 +87,11 @@ class DiscoverViewModelTest {
     @Test
     fun `a failure is the Error state and retry asks again with the same query`() = runTest {
         collectIn(viewModel.uiState)
-        search.result = SearchResult.Failed(SearchError.NoConnection)
+        search.result = SearchResult.Failed(DataError.NoConnection)
 
         viewModel.onQueryChange("dune")
         viewModel.search()
-        assertEquals(SearchState.Error(SearchError.NoConnection), viewModel.uiState.value.search)
+        assertEquals(SearchState.Error(DataError.NoConnection), viewModel.uiState.value.search)
 
         search.result = SearchResult.Found(listOf(book("1")), total = 1) // the network is back
         viewModel.retry()

@@ -28,6 +28,9 @@ import kz.kbtu.library.ui.util.formatDate
 fun LibraryItemCard(
     item: LibraryItem,
     availability: Availability,
+    canManage: Boolean,            // signed in: may lend and return from the list
+    saved: Boolean,
+    onToggleSaved: () -> Unit,
     onClick: () -> Unit,
     onBorrow: () -> Unit,
     onReturn: () -> Unit,
@@ -66,6 +69,7 @@ fun LibraryItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                SaveButton(saved = saved, onToggle = onToggleSaved)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -73,11 +77,14 @@ fun LibraryItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AvailabilityBadge(availability, modifier = Modifier.weight(1f, fill = false))
-                when (availability) {
-                    Availability.Available -> Button(onClick = onBorrow) { Text("Borrow") }
-                    is Availability.OnLoan -> OutlinedButton(onClick = onReturn) { Text("Return") }
-                    is Availability.Held -> Button(onClick = { onPickUp(availability.reservation.memberId) }) {
-                        Text("Pick up")
+                // Guests only look; the buttons are for signed-in users
+                if (canManage) {
+                    when (availability) {
+                        Availability.Available -> Button(onClick = onBorrow) { Text("Borrow") }
+                        is Availability.OnLoan -> OutlinedButton(onClick = onReturn) { Text("Return") }
+                        is Availability.Held -> Button(onClick = { onPickUp(availability.reservation.memberId) }) {
+                            Text("Pick up")
+                        }
                     }
                 }
             }
@@ -100,6 +107,9 @@ private fun LibraryItemCardPreview() {
         LibraryItemCard(
             item = Book(1, "Clean Code", 2008, "Robert Martin", 464, "Programming"),
             availability = Availability.Available,
+            canManage = true,
+            saved = true,
+            onToggleSaved = {},
             onClick = {},
             onBorrow = {},
             onReturn = {},

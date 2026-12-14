@@ -11,13 +11,50 @@ import kz.kbtu.library.LibraryApplication
 // Tells Android how to create each ViewModel with its dependencies
 object AppViewModelProvider {
     val Factory = viewModelFactory {
-        initializer { CatalogViewModel(container().repository, container().messenger) }
-        initializer { ItemDetailViewModel(container().repository, container().messenger, createSavedStateHandle()) }
-        initializer { ItemFormViewModel(container().repository, container().messenger, createSavedStateHandle()) }
-        initializer { MembersViewModel(container().repository, container().messenger) }
-        initializer { LoansViewModel(container().repository, container().messenger) }
-        initializer { StatsViewModel(container().repository) }
-        initializer { DiscoverViewModel(container().bookSearchRepository, container().repository) }
+        initializer {
+            val c = container()
+            CatalogViewModel(c.libraryRepository, c.favoritesRepository, c.authRepository.authState, c.messenger)
+        }
+        initializer {
+            val c = container()
+            ItemDetailViewModel(
+                c.libraryRepository, c.favoritesRepository, c.authRepository.authState, c.messenger, createSavedStateHandle()
+            )
+        }
+        initializer {
+            val c = container()
+            ItemFormViewModel(c.libraryRepository, c.messenger, createSavedStateHandle())
+        }
+        initializer {
+            val c = container()
+            MembersViewModel(c.libraryRepository, c.messenger)
+        }
+        initializer {
+            val c = container()
+            LoansViewModel(c.libraryRepository, c.messenger)
+        }
+        initializer {
+            val c = container()
+            StatsViewModel(c.libraryRepository, c.authRepository.authState)
+        }
+        initializer {
+            val c = container()
+            DiscoverViewModel(c.bookSearchRepository, c.libraryRepository, c.authRepository.authState)
+        }
+        initializer {
+            val c = container()
+            LoginViewModel(c.authRepository)
+        }
+        initializer {
+            val c = container()
+            RegisterViewModel(c.authRepository)
+        }
+        initializer {
+            val c = container()
+            ProfileViewModel(
+                c.authRepository, c.favoritesRepository, c.reminderSettings, c.workScheduler, c.messenger
+            )
+        }
     }
 }
 

@@ -23,6 +23,7 @@ import kz.kbtu.library.model.ReservationEntry
 import kz.kbtu.library.ui.components.ActiveLoanCard
 import kz.kbtu.library.ui.components.EmptyState
 import kz.kbtu.library.ui.components.HistoryLoanCard
+import kz.kbtu.library.ui.components.RefreshBox
 import kz.kbtu.library.ui.components.ReservationCard
 import kz.kbtu.library.ui.viewmodel.LoansUiState
 
@@ -32,6 +33,7 @@ private enum class LoansTab(val title: String) { ACTIVE("Active"), QUEUE("Queue"
 @Composable
 fun LoansScreen(
     state: LoansUiState,
+    onRefresh: () -> Unit,
     onRenew: (loanId: Int) -> Unit,
     onReturn: (itemId: Int) -> Unit,
     onPickUp: (ReservationEntry) -> Unit,
@@ -59,6 +61,7 @@ fun LoansScreen(
             return@Column
         }
 
+        RefreshBox(sync = state.sync, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -116,6 +119,7 @@ fun LoansScreen(
                         }
                     }
             }
+        }
         }
     }
 }

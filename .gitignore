@@ -20,3 +20,7 @@ gradle/gradle-daemon-jvm.properties
 # Signing
 *.jks
 *.keystore
+
+# Backend: node modules and the SQLite database file with real accounts
+backend/node_modules/
+backend/data/

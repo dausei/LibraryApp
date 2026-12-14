@@ -18,16 +18,7 @@ data class OnlineBook(
     }
 }
 
-// What can go wrong with a request, as the UI needs to tell the user
-sealed class SearchError {
-    data object NoConnection : SearchError()
-    data object Timeout : SearchError()
-    data class Server(val code: Int) : SearchError()
-    data object InvalidResponse : SearchError()
-    data object Unknown : SearchError()
-}
-
 sealed class SearchResult {
     data class Found(val books: List<OnlineBook>, val total: Int) : SearchResult()
-    data class Failed(val error: SearchError) : SearchResult()
+    data class Failed(val error: DataError) : SearchResult()
 }

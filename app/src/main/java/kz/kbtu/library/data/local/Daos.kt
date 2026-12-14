@@ -2,9 +2,12 @@ package kz.kbtu.library.data.local
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import kz.kbtu.library.model.FavoriteState
+
+// DAOs: the only place where SQL is written. Functions returning Flow emit again after every change.
 
 @Dao
 interface ItemDao {
@@ -14,14 +17,14 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE id = :id")
     suspend fun find(id: Int): ItemEntity?
 
-    @Insert
-    suspend fun insert(item: ItemEntity): Long
+    @Query("SELECT id FROM items")
+    suspend fun allIds(): List<Int>
 
-    @Update
-    suspend fun update(item: ItemEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<ItemEntity>)
 
-    @Query("DELETE FROM items WHERE id = :id")
-    suspend fun delete(id: Int)
+    @Query("DELETE FROM items")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -32,17 +35,11 @@ interface MemberDao {
     @Query("SELECT * FROM members WHERE id = :id")
     suspend fun find(id: Int): MemberEntity?
 
-    @Query("SELECT COUNT(*) FROM members WHERE name = :name COLLATE NOCASE AND id != :exceptId")
-    suspend fun countWithName(name: String, exceptId: Int): Int
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(members: List<MemberEntity>)
 
-    @Insert
-    suspend fun insert(member: MemberEntity): Long
-
-    @Update
-    suspend fun update(member: MemberEntity)
-
-    @Query("DELETE FROM members WHERE id = :id")
-    suspend fun delete(id: Int)
+    @Query("DELETE FROM members")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -50,50 +47,89 @@ interface LoanDao {
     @Query("SELECT * FROM loans ORDER BY borrowedAt DESC, id DESC")
     fun observeAll(): Flow<List<LoanEntity>>
 
-    @Query("SELECT * FROM loans WHERE id = :id")
-    suspend fun find(id: Int): LoanEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(loans: List<LoanEntity>)
 
-    @Query("SELECT * FROM loans WHERE itemId = :itemId AND returnedAt IS NULL LIMIT 1")
-    suspend fun activeLoanOfItem(itemId: Int): LoanEntity?
+    @Query("DELETE FROM loans")
+    suspend fun deleteAll()
 
-    @Query("SELECT COUNT(*) FROM loans WHERE memberId = :memberId AND returnedAt IS NULL")
-    suspend fun activeCount(memberId: Int): Int
+    // Sign-out: the history of returned loans and the names behind loans are private
+    @Query("DELETE FROM loans WHERE returnedAt IS NOT NULL")
+    suspend fun deleteReturned()
 
-    @Query("SELECT COALESCE(SUM(fine), 0) FROM loans WHERE memberId = :memberId AND fine > 0 AND finePaid = 0")
-    suspend fun unpaidFines(memberId: Int): Int
-
-    // Marks all fines of the member as paid
-    @Query("UPDATE loans SET finePaid = 1 WHERE memberId = :memberId AND fine > 0 AND finePaid = 0")
-    suspend fun payFines(memberId: Int)
-
-    @Insert
-    suspend fun insert(loan: LoanEntity): Long
-
-    @Update
-    suspend fun update(loan: LoanEntity)
+    @Query("UPDATE loans SET memberId = 0")
+    suspend fun hideMembers()
 }
 
 @Dao
 interface ReservationDao {
-    // Open = still waiting or ready for pickup
-    @Query("SELECT * FROM reservations WHERE status IN ('WAITING', 'READY') ORDER BY createdAt, id")
-    fun observeOpen(): Flow<List<ReservationEntity>>
+    @Query("SELECT * FROM reservations ORDER BY createdAt, id")
+    fun observeAll(): Flow<List<ReservationEntity>>
 
-    @Query("SELECT * FROM reservations WHERE id = :id")
-    suspend fun find(id: Int): ReservationEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(reservations: List<ReservationEntity>)
 
-    @Query("SELECT * FROM reservations WHERE itemId = :itemId AND status IN ('WAITING', 'READY') ORDER BY createdAt, id")
-    suspend fun openForItem(itemId: Int): List<ReservationEntity>
+    @Query("DELETE FROM reservations")
+    suspend fun deleteAll()
 
-    @Query("SELECT * FROM reservations WHERE memberId = :memberId AND status = 'READY'")
-    suspend fun readyForMember(memberId: Int): List<ReservationEntity>
+    @Query("UPDATE reservations SET memberId = 0")
+    suspend fun hideMembers()
+}
 
-    @Query("SELECT * FROM reservations WHERE status = 'READY' AND readyUntil < :now")
-    suspend fun expiredHolds(now: Long): List<ReservationEntity>
+@Dao
+interface FavoriteDao {
+    @Query("SELECT * FROM favorites")
+    fun observeAll(): Flow<List<FavoriteEntity>>
 
-    @Insert
-    suspend fun insert(reservation: ReservationEntity): Long
+    @Query("SELECT * FROM favorites")
+    suspend fun getAll(): List<FavoriteEntity>
 
-    @Update
-    suspend fun update(reservation: ReservationEntity)
+    @Query("SELECT * FROM favorites WHERE itemId = :itemId")
+    suspend fun find(itemId: Int): FavoriteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(favorite: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE itemId = :itemId")
+    suspend fun delete(itemId: Int)
+
+    @Query("UPDATE favorites SET state = :state WHERE itemId = :itemId")
+    suspend fun setState(itemId: Int, state: FavoriteState)
+
+    @Query("UPDATE favorites SET notifiedAvailable = :notified WHERE itemId = :itemId")
+    suspend fun setNotified(itemId: Int, notified: Boolean)
+
+    @Query("DELETE FROM favorites")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface ProfileDao {
+    @Query("SELECT * FROM profile LIMIT 1")
+    fun observe(): Flow<ProfileEntity?>
+
+    @Query("SELECT * FROM profile LIMIT 1")
+    suspend fun get(): ProfileEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(profile: ProfileEntity)
+
+    @Query("DELETE FROM profile")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SyncStateDao {
+    @Query("SELECT * FROM sync_state WHERE scope = :scope")
+    fun observe(scope: String): Flow<SyncStateEntity?>
+
+    @Query("SELECT * FROM sync_state WHERE scope = :scope")
+    suspend fun get(scope: String): SyncStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(state: SyncStateEntity)
+
+    // The next request must download everything again (the user changed: guest <-> signed in)
+    @Query("UPDATE sync_state SET etag = NULL, lastSyncedAt = 0")
+    suspend fun reset()
 }

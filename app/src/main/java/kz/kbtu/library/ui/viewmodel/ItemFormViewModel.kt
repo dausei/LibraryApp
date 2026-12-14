@@ -14,11 +14,13 @@ import kotlinx.coroutines.launch
 import kz.kbtu.library.data.repository.LibraryRepository
 import kz.kbtu.library.model.Book
 import kz.kbtu.library.model.Dvd
+import kz.kbtu.library.model.ItemResult
 import kz.kbtu.library.model.ItemType
 import kz.kbtu.library.model.LibraryItem
 import kz.kbtu.library.model.Magazine
 import kz.kbtu.library.ui.Messenger
 import kz.kbtu.library.ui.navigation.Screen
+import kz.kbtu.library.ui.util.shortMessage
 
 // Create and edit form of an item. The same screen is used for both: the route decides.
 class ItemFormViewModel(
@@ -68,16 +70,27 @@ class ItemFormViewModel(
             _state.update { it.copy(showErrors = true) }
             return
         }
-        _state.update { it.copy(isSaving = true) }
+        _state.update { it.copy(isSaving = true, formError = null) }
         viewModelScope.launch {
-            if (editedId == null) {
-                repository.addItem(data)
-                messenger.show("Added \"${data.title}\" to the catalog")
-            } else {
-                repository.updateItem(editedId, data)
-                messenger.show("Saved changes to \"${data.title}\"")
+            val result = if (editedId == null) repository.addItem(data) else repository.updateItem(editedId, data)
+            when (result) {
+                is ItemResult.Saved -> {
+                    messenger.show(
+                        if (editedId == null) "Added \"${data.title}\" to the catalog"
+                        else "Saved changes to \"${data.title}\""
+                    )
+                    closeChannel.send(Unit)
+                }
+                // The server checks the data again. The form stays open, so nothing typed is lost.
+                is ItemResult.Invalid -> _state.update {
+                    it.copy(isSaving = false, formError = result.fields.values.firstOrNull() ?: "The server rejected this item")
+                }
+                ItemResult.NotFound -> {
+                    messenger.show("This item no longer exists")
+                    closeChannel.send(Unit)
+                }
+                is ItemResult.Failed -> _state.update { it.copy(isSaving = false, formError = result.error.shortMessage()) }
             }
-            closeChannel.send(Unit)
         }
     }
 

@@ -1,0 +1,13 @@
+{
+  "name": "library-manager-backend",
+  "version": "1.0.0",
+  "description": "REST API for the Library Manager Android app (accounts, catalog, loan desk)",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test --no-warnings test/",
+    "import-books": "node scripts/import-openlibrary.js"
+  }
+}

@@ -23,6 +23,7 @@ import kz.kbtu.library.model.OnlineBook
 fun OnlineBookCard(
     book: OnlineBook,
     inCatalog: Boolean,
+    canAdd: Boolean,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -57,7 +58,7 @@ fun OnlineBookCard(
             }
             if (inCatalog) {
                 StatusBadge(text = "In your catalog", tone = BadgeTone.Available)
-            } else {
+            } else if (canAdd) {
                 Button(onClick = onAdd) { Text("Add to catalog") }
             }
         }

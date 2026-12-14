@@ -14,10 +14,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,21 +35,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kz.kbtu.library.model.ItemType
 import kz.kbtu.library.ui.components.EmptyState
+import kz.kbtu.library.ui.components.ErrorState
 import kz.kbtu.library.ui.components.LibraryItemCard
+import kz.kbtu.library.ui.components.RefreshBox
 import kz.kbtu.library.ui.components.SearchField
+import kz.kbtu.library.ui.components.SignInHintCard
 import kz.kbtu.library.ui.components.TypeFilterRow
 import kz.kbtu.library.ui.dialogs.MemberPickerDialog
+import kz.kbtu.library.ui.util.userMessage
 import kz.kbtu.library.ui.viewmodel.CatalogUiState
 
-// Search, filters, list of items and the add item button
+// Search, filters, list of items. Guests browse and save items; signed-in users also lend and add items.
 @Composable
 fun CatalogScreen(
     state: CatalogUiState,
     onQueryChange: (String) -> Unit,
     onTypeFilterChange: (ItemType?) -> Unit,
     onOnlyAvailableChange: (Boolean) -> Unit,
+    onOnlySavedChange: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+    onToggleSaved: (itemId: Int) -> Unit,
     onAddItem: () -> Unit,
     onSearchOnline: () -> Unit,
+    onSignIn: () -> Unit,
     onBorrow: (memberId: Int, itemId: Int) -> Unit,
     onReturn: (itemId: Int) -> Unit,
     onItemClick: (itemId: Int) -> Unit,
@@ -59,37 +69,48 @@ fun CatalogScreen(
     // Local copy of the search text so typing stays smooth
     var queryText by remember { mutableStateOf(state.query) }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(key = "controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SearchField(
-                        value = queryText,
-                        onValueChange = {
-                            queryText = it
-                            onQueryChange(it)
+    RefreshBox(sync = state.sync, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "controls") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!state.isSignedIn && !state.isLoading) {
+                            SignInHintCard(
+                                message = "You are browsing as a guest. Sign in to lend items and manage the catalog.",
+                                onSignIn = onSignIn
+                            )
                         }
-                    )
-                    TypeFilterRow(selected = state.typeFilter, onSelected = onTypeFilterChange)
-                    OutlinedButton(onClick = onSearchOnline, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Search, contentDescription = null)
-                        Text("Find books online", modifier = Modifier.padding(start = 8.dp))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = state.onlyAvailable,
-                            onCheckedChange = onOnlyAvailableChange
+                        SearchField(
+                            value = queryText,
+                            onValueChange = {
+                                queryText = it
+                                onQueryChange(it)
+                            }
                         )
-                        Text(
-                            text = "Only available",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.clickable { onOnlyAvailableChange(!state.onlyAvailable) }
-                        )
-                        Spacer(Modifier.weight(1f))
+                        TypeFilterRow(selected = state.typeFilter, onSelected = onTypeFilterChange)
+                        OutlinedButton(onClick = onSearchOnline, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Search, contentDescription = null)
+                            Text("Find books online", modifier = Modifier.padding(start = 8.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = state.onlyAvailable, onCheckedChange = onOnlyAvailableChange)
+                            Text(
+                                text = "Only available",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.clickable { onOnlyAvailableChange(!state.onlyAvailable) }
+                            )
+                            Spacer(Modifier.weight(1f))
+                            FilterChip(
+                                selected = state.onlySaved,
+                                onClick = { onOnlySavedChange(!state.onlySaved) },
+                                label = { Text("Saved (${state.savedCount})") },
+                                leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null) }
+                            )
+                        }
                         Text(
                             text = "${state.entries.size} of ${state.totalItems}",
                             style = MaterialTheme.typography.labelLarge,
@@ -97,48 +118,64 @@ fun CatalogScreen(
                         )
                     }
                 }
-            }
 
-            when {
-                state.isLoading -> item(key = "loading") {
-                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                // One branch for every state of the screen
+                when {
+                    state.isFirstLoad -> item(key = "loading") {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    state.isFirstLoadFailed -> item(key = "error") {
+                        ErrorState(
+                            title = "Could not load the catalog",
+                            message = state.sync.error?.userMessage().orEmpty(),
+                            onRetry = onRefresh
+                        )
+                    }
+                    state.totalItems == 0 -> item(key = "empty-catalog") {
+                        EmptyState(
+                            title = "The catalog is empty",
+                            message = if (state.isSignedIn) "Tap \"Add item\" or \"Find books online\" to put the first item on the shelf."
+                            else "Nothing has been added yet. Pull down to refresh."
+                        )
+                    }
+                    state.entries.isEmpty() -> item(key = "nothing-found") {
+                        EmptyState(
+                            title = if (state.onlySaved && state.savedCount == 0) "Nothing saved yet" else "Nothing found",
+                            message = if (state.onlySaved && state.savedCount == 0) "Tap the heart on an item to save it. Saved items work offline."
+                            else "Try another search text or turn off some filters."
+                        )
+                    }
+                    else -> items(state.entries, key = { it.item.id }) { entry ->
+                        LibraryItemCard(
+                            item = entry.item,
+                            availability = entry.availability,
+                            canManage = state.isSignedIn,
+                            saved = entry.saved,
+                            onToggleSaved = { onToggleSaved(entry.item.id) },
+                            onClick = { onItemClick(entry.item.id) },
+                            onBorrow = { borrowItemId = entry.item.id },
+                            onReturn = { onReturn(entry.item.id) },
+                            onPickUp = { memberId -> onBorrow(memberId, entry.item.id) },
+                            modifier = Modifier.animateItem()
+                        )
                     }
                 }
-                state.totalItems == 0 -> item(key = "empty-catalog") {
-                    EmptyState(
-                        title = "The catalog is empty",
-                        message = "Tap \"Add item\" to put the first book, magazine or DVD on the shelf."
-                    )
-                }
-                state.entries.isEmpty() -> item(key = "nothing-found") {
-                    EmptyState(
-                        title = "Nothing found",
-                        message = "Try another search text or turn off some filters."
-                    )
-                }
-                else -> items(state.entries, key = { it.item.id }) { entry ->
-                    LibraryItemCard(
-                        item = entry.item,
-                        availability = entry.availability,
-                        onClick = { onItemClick(entry.item.id) },
-                        onBorrow = { borrowItemId = entry.item.id },
-                        onReturn = { onReturn(entry.item.id) },
-                        onPickUp = { memberId -> onBorrow(memberId, entry.item.id) },
-                        modifier = Modifier.animateItem()
-                    )
-                }
+            }
+
+            // Changing the catalog needs an account
+            if (state.isSignedIn) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddItem,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Add item") },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                )
             }
         }
-
-        ExtendedFloatingActionButton(
-            onClick = onAddItem,
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("Add item") },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        )
     }
 
     borrowItemId?.let { itemId ->

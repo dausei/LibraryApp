@@ -31,7 +31,9 @@ class CatalogViewModelTest {
 
     private val repository = FakeLibraryRepository()
     // Created lazily: viewModelScope must be built after the rule has set the Main dispatcher
-    private val viewModel by lazy { CatalogViewModel(repository, Messenger()) }
+    private val favorites = FakeFavoritesRepository()
+    private val auth = signedIn()
+    private val viewModel by lazy { CatalogViewModel(repository, favorites, auth, Messenger()) }
 
     @Test
     fun `the catalog lists every item with its availability`() = runTest {
@@ -75,12 +77,12 @@ class CatalogViewModelTest {
     @Test
     fun `borrow and return go through the repository and tell the user`() = runTest {
         val messenger = Messenger()
-        val vm = CatalogViewModel(repository, messenger)
+        val vm = CatalogViewModel(repository, FakeFavoritesRepository(), signedIn(), messenger)
 
         vm.borrow(memberId = 1, itemId = 4)
         vm.returnItem(itemId = 1)
 
-        assertEquals(listOf("borrow:1:4", "return:1"), repository.calls)
+        assertEquals(listOf("borrow:1:4", "return:1"), repository.actions)
         assertEquals("No such item", messenger.messages.first())
     }
 }
@@ -106,7 +108,7 @@ class ItemFormViewModelTest {
         vm.save()
 
         assertTrue(vm.uiState.value.showErrors)
-        assertTrue(repository.calls.isEmpty())
+        assertTrue(repository.actions.isEmpty())
     }
 
     @Test
@@ -128,7 +130,7 @@ class ItemFormViewModelTest {
 
         vm.save()
 
-        assertEquals(listOf("addItem:Dune"), repository.calls)
+        assertEquals(listOf("addItem:Dune"), repository.actions)
         vm.closeEvents.first()
         assertEquals("Added \"Dune\" to the catalog", messenger.messages.first())
     }
@@ -146,7 +148,7 @@ class ItemFormViewModelTest {
         vm.onTitleChange("Dune Messiah")
         vm.save()
 
-        assertEquals(listOf("updateItem:2:Dune Messiah"), repository.calls)
+        assertEquals(listOf("updateItem:2:Dune Messiah"), repository.actions)
     }
 
     @Test
@@ -173,7 +175,7 @@ class ItemFormViewModelTest {
         assertFalse(state.showErrors)
 
         vm.save() // everything required is there, genre falls back to "General"
-        assertEquals(listOf("addItem:Dune"), repository.calls)
+        assertEquals(listOf("addItem:Dune"), repository.actions)
     }
 
     @Test
@@ -192,7 +194,7 @@ class ItemFormViewModelTest {
         vm.save() // no year and no pages
 
         assertTrue(vm.uiState.value.showErrors)
-        assertTrue(repository.calls.isEmpty())
+        assertTrue(repository.actions.isEmpty())
     }
 
     @Test
@@ -210,8 +212,11 @@ class ItemDetailViewModelTest {
     private val repository = FakeLibraryRepository()
     private val messenger = Messenger()
 
+    private val favorites = FakeFavoritesRepository()
+    private val auth = signedIn()
+
     private fun detail(id: Int) = ItemDetailViewModel(
-        repository, messenger, SavedStateHandle(mapOf(Screen.ItemDetail.ARG_ITEM_ID to id))
+        repository, favorites, auth, messenger, SavedStateHandle(mapOf(Screen.ItemDetail.ARG_ITEM_ID to id))
     )
 
     @Test
@@ -247,7 +252,7 @@ class ItemDetailViewModelTest {
         repository.deleteItemResult = DeleteResult.OnLoan
         vm.deleteItem()
         assertEquals("Return \"Wired\" before deleting it", messenger.messages.first())
-        assertEquals(listOf("deleteItem:4", "deleteItem:4"), repository.calls)
+        assertEquals(listOf("deleteItem:4", "deleteItem:4"), repository.actions)
     }
 
     @Test
@@ -257,7 +262,7 @@ class ItemDetailViewModelTest {
         vm.reserve(memberId = 1)
         vm.cancelReservation(reservationId = 7)
 
-        assertEquals(listOf("reserve:1:1", "cancelReservation:7"), repository.calls)
+        assertEquals(listOf("reserve:1:1", "cancelReservation:7"), repository.actions)
     }
 }
 
@@ -288,7 +293,7 @@ class MembersViewModelTest {
         assertEquals("Timur", viewModel.uiState.value.editor?.name)
         viewModel.saveEditor()
 
-        assertEquals(listOf("addMember:Timur"), repository.calls)
+        assertEquals(listOf("addMember:Timur"), repository.actions)
         assertNull(viewModel.uiState.value.editor)
         assertEquals("Member \"New\" registered", messenger.messages.first())
     }
@@ -304,7 +309,7 @@ class MembersViewModelTest {
 
         val editor = viewModel.uiState.value.editor
         assertEquals("A member with this name already exists", editor?.error)
-        assertEquals(listOf("renameMember:1:Dana"), repository.calls)
+        assertEquals(listOf("renameMember:1:Dana"), repository.actions)
 
         viewModel.onEditorNameChange("Dana2")
         assertNull(viewModel.uiState.value.editor?.error)
@@ -327,9 +332,9 @@ class LoansViewModelTest {
     private val viewModel by lazy { LoansViewModel(repository, Messenger()) }
 
     @Test
-    fun `expired holds are released when the screen starts`() {
+    fun `opening the screen refreshes the cache`() {
         viewModel
-        assertEquals(listOf("releaseExpiredHolds"), repository.calls)
+        assertEquals(listOf("refresh"), repository.calls)
     }
 
     @Test
@@ -349,7 +354,7 @@ class LoansViewModelTest {
 
         viewModel.pickUp(entry)
 
-        assertTrue("borrow:2:1" in repository.calls)
+        assertTrue("borrow:2:1" in repository.actions)
     }
 }
 

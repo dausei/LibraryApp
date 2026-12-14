@@ -18,7 +18,8 @@ data class ItemFormState(
     val genre: String = "",
     val issue: String = "",
     val minutes: String = "",
-    val showErrors: Boolean = false // errors appear after the first attempt to save
+    val showErrors: Boolean = false, // errors appear after the first attempt to save
+    val formError: String? = null    // the server or the network refused the save
 ) {
     val isEditing: Boolean get() = itemId != null
 }
